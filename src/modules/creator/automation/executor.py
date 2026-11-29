@@ -233,50 +233,40 @@ class AutomationExecutor:
 
         processing_mode = campaign.get("processing_mode", "download_only")
         ready_video_path = local_mp4_path
+        temp_files_to_clean = {local_mp4_path}
 
-        # Nếu chọn chế độ Vietsub hoặc Thuyết minh AI -> Chạy pipeline render phụ đề & giọng đọc
-        # Nếu chọn Mô hình 2 (download_only) -> Lách pHash, xóa metadata & mix BGM bản quyền sạch
+        # Nếu chọn Vietsub/Dubbing -> Chạy pipeline AI trước; nếu bật Dual Source + download_only -> ghép 1-pass duy nhất!
         try:
             if processing_mode in ["vietsub", "dubbing", "both"]:
                 ready_video_path = await ExecutorHelpers.render_dubbed_video_for_automation(
-                    local_video_path=local_mp4_path,
-                    campaign=campaign,
-                    item_id=item_id,
-                    music_url=music_url,
+                    local_video_path=local_mp4_path, campaign=campaign, item_id=item_id, music_url=music_url
                 )
-            elif processing_mode == "download_only":
+                temp_files_to_clean.add(ready_video_path)
+            elif processing_mode == "download_only" and not is_dual_source:
                 ready_video_path = await ReupTransformer.transform_for_automation(
-                    local_video_path=local_mp4_path,
-                    campaign=campaign,
-                    item_id=item_id,
+                    local_video_path=local_mp4_path, campaign=campaign, item_id=item_id
                 )
+                temp_files_to_clean.add(ready_video_path)
 
-            ready_video_path = await ReupTransformer.apply_dual_source_stitch_if_enabled(
-                ready_video_path, campaign, item_id
+            if is_dual_source:
+                stitched_path = await ReupTransformer.apply_dual_source_stitch_if_enabled(ready_video_path, campaign, item_id)
+                if not stitched_path:
+                    raise RuntimeError(f"Kho Hook chiến dịch '{campaign.get('name')}' chưa có clip khả dụng, đã tạm hoãn tránh đăng video gốc!")
+                ready_video_path = stitched_path
+                temp_files_to_clean.add(ready_video_path)
+
+            published_pages = await cls._publish_to_facebook(
+                campaign.get("target_pages", []), ready_video_path, final_caption, post_type=campaign.get("fb_post_type", "reel")
             )
-
-            # 4. Xuất bản lên Fanpage Facebook (nếu có chọn)
-            target_pages = campaign.get("target_pages", [])
-            fb_type = campaign.get("fb_post_type", "reel")
-            published_pages = await cls._publish_to_facebook(target_pages, ready_video_path, final_caption, post_type=fb_type)
-
-            # 5. Xuất bản lên Kênh YouTube (nếu có chọn hoặc bật)
             target_yt_channels = campaign.get("target_youtube_channels", [])
-            publish_to_yt = campaign.get("publish_to_youtube", False) or len(target_yt_channels) > 0
-            yt_type = campaign.get("youtube_video_type", "shorts")
             published_youtube: List[Dict[str, Any]] = []
-
-            if publish_to_yt:
+            if campaign.get("publish_to_youtube", False) or target_yt_channels:
                 published_youtube = await cls._publish_to_youtube(
-                    user_id=user_id,
-                    channels=target_yt_channels,
-                    video_path=ready_video_path,
-                    title=yt_title,
-                    description=final_caption,
-                    video_type=yt_type,
+                    user_id=user_id, channels=target_yt_channels, video_path=ready_video_path,
+                    title=yt_title, description=final_caption, video_type=campaign.get("youtube_video_type", "shorts"),
                 )
         finally:
-            for p in {local_mp4_path, ready_video_path}:
+            for p in temp_files_to_clean:
                 if p and os.path.exists(p):
                     try: os.remove(p)
                     except Exception: pass

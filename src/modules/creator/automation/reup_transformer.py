@@ -83,8 +83,8 @@ class ReupTransformer:
         local_video_path: str,
         campaign: Dict[str, Any],
         item_id: str,
-    ) -> str:
-        """Nếu chiến dịch bật Dual Source Stitching, tiến hành ghép Hook Nguồn 1 vào Body Nguồn 2."""
+    ) -> Optional[str]:
+        """Nếu chiến dịch bật Dual Source Stitching, ghép Hook Nguồn 1 vào Body Nguồn 2 (trả về None nếu không có Hook)."""
         dual_cfg = campaign.get("dual_source") or {}
         if not dual_cfg.get("enabled"):
             return local_video_path
@@ -92,14 +92,15 @@ class ReupTransformer:
         try:
             from src.modules.creator.automation.dual_source_worker import DualSourceWorker
             worker = DualSourceWorker()
-            stitched = await worker.prepare_stitched_video(
+            return await worker.prepare_stitched_video(
                 campaign=campaign,
                 body_video_path=local_video_path,
                 body_item_id=item_id,
             )
-            return stitched or local_video_path
         except Exception as ex:
             logger.error(f"Lỗi khi ghép 2 nguồn cho video {item_id}: {ex}")
-            return local_video_path
+            if str(dual_cfg.get("fallback_policy") or "reuse_oldest") == "bypass":
+                return local_video_path
+            return None
 
 
