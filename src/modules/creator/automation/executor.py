@@ -13,6 +13,7 @@ from src.modules.creator.facebook.schemas import PublishReelRequest
 from src.modules.creator.youtube.service import YouTubeService
 from src.modules.creator.youtube.schemas import PublishShortsRequest
 from src.modules.creator.automation.executor_helpers import ExecutorHelpers
+from src.modules.creator.automation.caption_builder import build_platform_post_text
 from src.modules.creator.automation.reup_transformer import ReupTransformer
 
 logger = logging.getLogger("automation_executor")
@@ -142,41 +143,16 @@ class AutomationExecutor:
         item_id = str(video_item.get("item_id", uuid.uuid4().hex[:8]))
         user_id = campaign.get("user_id", "default_user")
 
-        # 1. Xác định Tiêu đề bài đăng: Ưu tiên 'Bài đăng {n}' chống trùng lặp tên Douyin rác
+        # 1. Dịch tiêu đề gốc & sinh Tiêu đề / Hashtags ĐỘC LẬP cho từng nền tảng (Facebook & YouTube)
         is_dual_source = bool((campaign.get("dual_source") or {}).get("enabled"))
-        title_mode = campaign.get("title_mode", "auto_number" if is_dual_source else "auto_number")
-        prefix = (campaign.get("custom_title_prefix") or "Bài đăng").strip()
-
         translated_title = await ExecutorHelpers.translate_to_vietnamese(raw_title) if raw_title else ""
         if translated_title in ["Video Mới Cực Hot", "Video Douyin Mới"]:
             translated_title = ""
 
-        if title_mode == "auto_number" or not translated_title:
-            base_title = f"{prefix} {post_number}"
-        else:
-            base_title = translated_title
-
-        # 2. Xây dựng Hashtags (Nếu auto_number thì chỉ dùng config_hashtags)
-        tags_str = ExecutorHelpers.generate_hashtags(
-            title=translated_title if title_mode != "auto_number" else "",
-            config_hashtags=campaign.get("hashtags"),
-            auto_add_title_tag=bool(translated_title and campaign.get("auto_add_title_tag", True) and title_mode != "auto_number"),
-        )
-
-        caption_tpl = campaign.get("caption_template", "{title}")
-        caption_body = caption_tpl.replace("{title}", base_title).strip()
-        final_caption = f"{caption_body}\n\n{tags_str}".strip() if tags_str else caption_body
-
-        if re.search(r"[\u4e00-\u9fff]", final_caption):
-            final_caption = re.sub(r"[\u4e00-\u9fff]", "", final_caption).strip()
-            final_caption = re.sub(r"#\s+", "", final_caption)
-            final_caption = re.sub(r"#$", "", final_caption).strip()
-
-        # Ghép tiêu đề kèm đầy đủ hashtags cho YouTube Shorts (tối đa 100 ký tự)
-        yt_title = base_title
-        if tags_str:
-            combined = f"{base_title} {tags_str}".strip()
-            yt_title = combined if len(combined) <= 100 else f"{combined[:97].strip()}..."
+        fb_base_title, fb_caption, _ = build_platform_post_text(campaign, "facebook", translated_title, post_number)
+        yt_base_title, yt_description, yt_title = build_platform_post_text(campaign, "youtube", translated_title, post_number)
+        base_title = fb_base_title if campaign.get("target_pages") else yt_base_title
+        final_caption = fb_caption if campaign.get("target_pages") else yt_description
 
         # 3. Trích xuất luồng MP4 sạch logo: Ưu tiên dùng ngay stream URL đã bắt được khi quét kênh
         clean_stream_url = video_item.get("clean_stream_url")
@@ -256,14 +232,14 @@ class AutomationExecutor:
                 temp_files_to_clean.add(ready_video_path)
 
             published_pages = await cls._publish_to_facebook(
-                campaign.get("target_pages", []), ready_video_path, final_caption, post_type=campaign.get("fb_post_type", "reel")
+                campaign.get("target_pages", []), ready_video_path, fb_caption, post_type=campaign.get("fb_post_type", "reel")
             )
             target_yt_channels = campaign.get("target_youtube_channels", [])
             published_youtube: List[Dict[str, Any]] = []
             if campaign.get("publish_to_youtube", False) or target_yt_channels:
                 published_youtube = await cls._publish_to_youtube(
                     user_id=user_id, channels=target_yt_channels, video_path=ready_video_path,
-                    title=yt_title, description=final_caption, video_type=campaign.get("youtube_video_type", "shorts"),
+                    title=yt_title, description=yt_description, video_type=campaign.get("youtube_video_type", "shorts"),
                 )
         finally:
             for p in temp_files_to_clean:

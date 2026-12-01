@@ -36,6 +36,14 @@ class DualSourceConfig(BaseModel):
     fallback_policy: str = Field(default="reuse_oldest", description="Chính sách khi hết Hook mới: reuse_oldest | wait | bypass")
 
 
+class PlatformTitleConfig(BaseModel):
+    """Cấu hình tiêu đề & hashtags riêng biệt cho từng nền tảng (Facebook / YouTube)."""
+    title_mode: str = Field(default="auto_number", description="'auto_number' (Đánh số thứ tự) hoặc 'original_title' (Dịch theo đề tài)")
+    custom_title_prefix: Optional[str] = Field(default="Bài đăng", description="Tiền tố khi đánh số bài đăng")
+    hashtags: Optional[str] = Field(default="", description="Hashtags bổ sung riêng cho nền tảng này")
+    auto_add_title_tag: bool = Field(default=True, description="Tự động tạo hashtag từ tên video đã dịch")
+
+
 class AutomationCampaignCreateRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=150, description="Tên chiến dịch Automation")
     source_channels: List[SourceChannelConfig] = Field(
@@ -73,6 +81,12 @@ class AutomationCampaignCreateRequest(BaseModel):
     )
     auto_add_title_tag: bool = Field(
         default=True, description="Tự động tạo hashtag từ tên video đã dịch (vd: #TenVideo)"
+    )
+    fb_title_config: Optional[PlatformTitleConfig] = Field(
+        default=None, description="Cấu hình tiêu đề & hashtags riêng cho Facebook"
+    )
+    yt_title_config: Optional[PlatformTitleConfig] = Field(
+        default=None, description="Cấu hình tiêu đề & hashtags riêng cho YouTube"
     )
     crawl_interval_minutes: int = Field(
         default=30, ge=5, le=1440, description="Khoảng cách giữa các lần cào video (phút)"
@@ -133,6 +147,8 @@ class AutomationCampaignUpdateRequest(BaseModel):
     custom_title_prefix: Optional[str] = None
     hashtags: Optional[str] = None
     auto_add_title_tag: Optional[bool] = None
+    fb_title_config: Optional[PlatformTitleConfig] = None
+    yt_title_config: Optional[PlatformTitleConfig] = None
     crawl_interval_minutes: Optional[int] = None
     only_today: Optional[bool] = None
     max_video_age_hours: Optional[int] = None
@@ -209,6 +225,8 @@ class AutomationCampaignResponse(BaseModel):
     total_posted: int = 0
     title_mode: Optional[str] = "auto_number"
     custom_title_prefix: Optional[str] = "Bài đăng"
+    fb_title_config: Optional[PlatformTitleConfig] = None
+    yt_title_config: Optional[PlatformTitleConfig] = None
     last_error: Optional[str] = None
     created_at: str
     updated_at: str
