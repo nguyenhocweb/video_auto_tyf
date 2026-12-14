@@ -140,6 +140,7 @@ class YouTubeService:
                 privacy_status=req.privacy_status or "public",
                 video_type=v_type,
             )
+            actual_type = res.get("video_type") or v_type
 
             await self.repo.record_uploaded_video(
                 user_id=user_id,
@@ -148,9 +149,10 @@ class YouTubeService:
                     "video_id": res["video_id"],
                     "shorts_url": res["shorts_url"],
                     "watch_url": res.get("watch_url"),
+                    "video_url": res.get("video_url"),
                     "title": res["title"],
                     "privacy_status": res["status"],
-                    "video_type": v_type,
+                    "video_type": actual_type,
                 },
             )
 
@@ -161,7 +163,9 @@ class YouTubeService:
                 shorts_url=res["shorts_url"],
                 watch_url=res.get("watch_url"),
                 video_url=res.get("video_url"),
-                video_type=v_type,
+                video_type=actual_type,
+                switched_to_long=bool(res.get("switched_to_long", False)),
+                duration_sec=res.get("duration_sec"),
                 title=res["title"],
             )
         except Exception as e:

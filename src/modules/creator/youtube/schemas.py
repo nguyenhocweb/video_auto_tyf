@@ -96,5 +96,7 @@ class PublishShortsResponse(BaseModel):
     watch_url: Optional[str] = None
     video_url: Optional[str] = None
     video_type: Optional[str] = "video"
+    switched_to_long: bool = False
+    duration_sec: Optional[float] = None
     title: Optional[str] = None
     error: Optional[str] = None

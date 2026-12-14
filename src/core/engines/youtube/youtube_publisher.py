@@ -6,6 +6,12 @@ import httpx
 from src.core.config import settings
 from src.core.engines.youtube.video_aspect_converter import VideoAspectConverter
 from src.core.engines.youtube.youtube_auth import YouTubeAuthHelper, API_BASE, UPLOAD_BASE
+from src.core.utils.video_duration_router import (
+    YOUTUBE_SHORTS_MAX_SEC,
+    clean_shorts_tags,
+    resolve_youtube_video_type,
+    strip_shorts_hashtags,
+)
 
 logger = logging.getLogger("youtube_publisher")
 
@@ -35,9 +41,22 @@ class YouTubePublisher:
         if not p.exists():
             raise FileNotFoundError(f"Không tìm thấy file video: {video_path}")
 
-        is_shorts = (video_type == "shorts")
+        effective_type, dur_sec, switched = resolve_youtube_video_type(str(p), video_type)
+        is_shorts = (effective_type == "shorts")
         converted_file = None
         clean_title = title.strip()
+        clean_description = description or ""
+        effective_tags = tags
+
+        if switched:
+            logger.warning(
+                f"Video '{p.name}' dài {dur_sec:.1f}s > {YOUTUBE_SHORTS_MAX_SEC:.0f}s (quá dài cho Shorts) "
+                "-> Tự động chuyển sang đăng Video Thường (16:9) thay vì bỏ/xóa!"
+            )
+            clean_title = strip_shorts_hashtags(clean_title) or "Video"
+            clean_description = strip_shorts_hashtags(clean_description)
+            effective_tags = clean_shorts_tags(tags)
+
         if is_shorts and "#shorts" not in clean_title.lower():
             clean_title = f"{clean_title} #shorts"
 
@@ -60,11 +79,12 @@ class YouTubePublisher:
             "X-Upload-Content-Length": str(file_size),
         }
 
+        default_desc = f"{clean_title}\n\n#Shorts #Reels" if is_shorts else clean_title
         body_meta = {
             "snippet": {
                 "title": clean_title[:100],
-                "description": description or f"{clean_title}\n\n#Shorts #Reels",
-                "tags": tags or ["Shorts", "VideoAI"],
+                "description": clean_description or default_desc,
+                "tags": effective_tags or (["Shorts", "VideoAI"] if is_shorts else ["VideoAI"]),
                 "categoryId": "22",
             },
             "status": {
@@ -107,6 +127,8 @@ class YouTubePublisher:
                     "watch_url": watch_url,
                     "video_url": shorts_url if is_shorts else watch_url,
                     "video_type": "shorts" if is_shorts else "video",
+                    "switched_to_long": switched,
+                    "duration_sec": dur_sec,
                     "title": clean_title,
                     "status": privacy_status,
                 }

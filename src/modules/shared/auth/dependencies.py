@@ -39,6 +39,21 @@ async def get_current_user(authorization: Optional[str] = Header(None)) -> Dict[
     return user
 
 
+async def get_current_user_optional(authorization: Optional[str] = Header(None)) -> Optional[Dict[str, Any]]:
+    """Lấy thông tin người dùng nếu có JWT hợp lệ; trả về None cho khách chưa đăng nhập."""
+    if not authorization or not authorization.startswith("Bearer "):
+        return None
+    token = authorization.split(" ", 1)[1].strip()
+    payload = decode_access_token(token)
+    if not payload or "sub" not in payload:
+        return None
+    repo = AuthMongoRepository()
+    user = await repo.get_by_id(payload["sub"])
+    if not user or user.get("status") == "BLOCKED":
+        return None
+    return user
+
+
 async def require_admin(current_user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
     """Dependency kiểm tra quyền Quản trị viên (Super Admin)."""
     if current_user.get("role") != "ADMIN":

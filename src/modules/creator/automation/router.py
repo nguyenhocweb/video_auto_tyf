@@ -9,6 +9,7 @@ import logging
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from src.core.engines.video.paper_meme_compositor import PaperMemeCompositor
 from src.modules.shared.auth.dependencies import get_current_user
 from src.modules.creator.automation.service import AutomationService
 from src.modules.creator.automation.schemas import (
@@ -27,6 +28,17 @@ automation_router = APIRouter(prefix="/automation", tags=["Creator Automation"])
 
 def get_automation_service() -> AutomationService:
     return AutomationService()
+
+
+@automation_router.get(
+    "/paper-templates",
+    summary="Lấy danh sách mẫu khung nền giấy meme ('plain' / 'grid')",
+)
+async def get_paper_templates_endpoint(
+    current_user: dict = Depends(get_current_user),
+):
+    _ = current_user
+    return {"presets": PaperMemeCompositor.list_presets()}
 
 
 @automation_router.get(

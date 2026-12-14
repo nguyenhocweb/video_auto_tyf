@@ -3,7 +3,7 @@ from pydantic import BaseModel, EmailStr, Field
 
 
 class LoginRequest(BaseModel):
-    email: EmailStr
+    email: str = Field(..., min_length=2, max_length=120)
     password: str = Field(..., min_length=6)
 
 
@@ -35,7 +35,7 @@ class TokenResponse(BaseModel):
 
 
 class UserUpdateRoleRequest(BaseModel):
-    role: str = Field(..., pattern="^(ADMIN|USER|CREATOR)$")
+    role: str = Field(..., pattern="^(ADMIN|USER|CREATOR|SOCIAL_MANAGER)$")
 
 
 class UserUpdateStatusRequest(BaseModel):

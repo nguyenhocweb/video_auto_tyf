@@ -1,6 +1,6 @@
 import logging
 from typing import Optional, Any
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, File, Form
 from fastapi.responses import RedirectResponse
 from src.modules.shared.auth.dependencies import get_current_user
 from src.modules.creator.tiktok.schemas import (
@@ -11,6 +11,15 @@ from src.modules.creator.tiktok.schemas import (
     TikTokVideoListResponse,
 )
 from src.modules.creator.tiktok.service import TikTokService
+from src.modules.shared.social_public.ip_helper import (
+    extract_client_ip,
+    extract_forwarded_chain,
+    extract_user_agent,
+)
+from src.modules.shared.social_public.service import (
+    SocialPublicService,
+    resolve_tiktok_redirect_path,
+)
 
 logger = logging.getLogger("tiktok_router")
 
@@ -45,6 +54,7 @@ async def get_auth_url(
 
 @tiktok_router.get("/callback")
 async def oauth_callback(
+    request: Request,
     code: Optional[str] = Query(None),
     state: Optional[str] = Query(None),
     error: Optional[str] = Query(None),
@@ -53,16 +63,19 @@ async def oauth_callback(
     """TikTok chuyển hướng về endpoint này sau khi người dùng cấp quyền."""
     user_id = "default_user"
     fe_origin = "https://nguyen-video.vercel.app"
+    fe_path = "/creator/tiktok"
 
     if state:
         if "___" in state:
-            parts = state.split("___", 1)
+            parts = state.split("___", 2)
             user_id = parts[0] or user_id
             fe_origin = parts[1] or fe_origin
+            if len(parts) > 2:
+                fe_path = resolve_tiktok_redirect_path(parts[2])
         else:
             user_id = state
 
-    fe_redirect = f"{fe_origin.rstrip('/')}/creator/tiktok"
+    fe_redirect = f"{fe_origin.rstrip('/')}{fe_path}"
     if error:
         logger.warning(f"TikTok OAuth từ chối: {error} - {error_description}")
         return RedirectResponse(f"{fe_redirect}?tiktok_error={error}")
@@ -71,7 +84,18 @@ async def oauth_callback(
         raise HTTPException(status_code=400, detail="Thiếu mã Authorization Code từ TikTok.")
 
     try:
-        await service.handle_callback(code=code, user_id=user_id)
+        saved = await service.handle_callback(code=code, user_id=user_id)
+        if user_id.startswith(("social_user:", "public_ip:", "public:")):
+            try:
+                await SocialPublicService().record_tiktok_callback_config(
+                    user_key=user_id,
+                    client_ip=extract_client_ip(request),
+                    user_agent=extract_user_agent(request),
+                    forwarded_for=extract_forwarded_chain(request),
+                    channel_data=saved or {},
+                )
+            except Exception as rec_ex:
+                logger.warning(f"Không thể ghi log IP máy TikTok công khai: {rec_ex}")
         return RedirectResponse(f"{fe_redirect}?tiktok_connected=true")
     except Exception as ex:
         logger.error(f"Lỗi callback TikTok: {ex}")

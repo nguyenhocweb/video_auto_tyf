@@ -8,9 +8,9 @@ from typing import List, Dict, Any, Optional
 
 from src.core.config import settings
 from src.core.engines.facebook.facebook_reels_publisher import FacebookReelsPublisher
-from src.core.engines.facebook.facebook_feed_publisher import FacebookFeedPublisher
 from src.core.engines.facebook.facebook_token_helper import FacebookTokenHelper
 from src.core.utils.video_resolver import resolve_local_video_path
+from src.modules.creator.facebook.publish_helper import execute_facebook_publish
 from src.modules.creator.facebook.facebook_cache import FacebookCache
 from src.modules.creator.facebook.schemas import (
     FacebookPageItem,
@@ -218,47 +218,20 @@ class FacebookService:
 
     @staticmethod
     async def publish_reel(req: PublishReelRequest) -> PublishReelResponse:
-        """Đăng video lên Facebook (Hỗ trợ chọn Thước phim Reels hoặc Bài viết Feed Post)."""
+        """Đăng video lên Facebook (Tự động chuyển sang Feed Video Dài nếu quá ngưỡng Reels)."""
         resolved_path = await resolve_local_video_path(req.video_path)
         token = req.access_token
         if not token and req.page_id:
             token = await FacebookService.get_page_token(req.page_id)
 
         post_type = getattr(req, "post_type", "reel") or "reel"
-        if post_type == "feed":
-            result = await FacebookFeedPublisher.publish_feed_video(
-                video_path=resolved_path,
-                caption=req.caption,
-                title=getattr(req, "title", "") or "",
-                page_id=req.page_id,
-                access_token=token,
-            )
-            return PublishReelResponse(
-                success=result.get("success", False),
-                video_id=result.get("video_id", ""),
-                page_id=result.get("page_id", ""),
-                page_name=result.get("page_name", ""),
-                caption=result.get("caption", ""),
-                reel_url=result.get("post_url", ""),
-                post_type="feed",
-                message="Đã đăng thành công Bài viết video lên Fanpage!",
-            )
-
-        result = await FacebookReelsPublisher.publish_reel_from_file(
-            video_path=resolved_path,
+        return await execute_facebook_publish(
+            resolved_path=resolved_path,
             caption=req.caption,
+            title=getattr(req, "title", "") or "",
             page_id=req.page_id,
-            access_token=token,
-        )
-        return PublishReelResponse(
-            success=result.get("success", False),
-            video_id=result.get("video_id", ""),
-            page_id=result.get("page_id", ""),
-            page_name=result.get("page_name", ""),
-            caption=result.get("caption", ""),
-            reel_url=result.get("reel_url", ""),
-            post_type="reel",
-            message="Đã đăng thành công Thước phim (Reel) lên Facebook!",
+            token=token,
+            requested_post_type=post_type,
         )
 
     @staticmethod

@@ -1,4 +1,5 @@
 import datetime
+import re
 import uuid
 from typing import Dict, Any, Optional, List
 from bson import ObjectId
@@ -13,7 +14,19 @@ class AuthMongoRepository:
         self.users_col = self.db["users"]
 
     async def get_by_email(self, email: str) -> Optional[Dict[str, Any]]:
-        doc = await self.users_col.find_one({"email": email.strip().lower()})
+        raw = email.strip()
+        clean = raw.lower()
+        doc = await self.users_col.find_one({"email": clean})
+        if not doc:
+            doc = await self.users_col.find_one({"username": clean})
+        if not doc and raw:
+            escaped = re.escape(clean)
+            doc = await self.users_col.find_one({
+                "$or": [
+                    {"email": {"$regex": f"^{escaped}$", "$options": "i"}},
+                    {"username": {"$regex": f"^{escaped}$", "$options": "i"}},
+                ]
+            })
         if doc:
             doc["id"] = str(doc["_id"])
         return doc
@@ -36,6 +49,8 @@ class AuthMongoRepository:
             "created_at": now,
             "updated_at": now,
         }
+        if user_data.get("username"):
+            doc["username"] = str(user_data["username"]).strip().lower()
         res = await self.users_col.insert_one(doc)
         doc["id"] = str(res.inserted_id)
         doc["_id"] = res.inserted_id
@@ -55,6 +70,44 @@ class AuthMongoRepository:
             users.append(doc)
         return users
 
+    async def search_active_users(
+        self, query_text: Optional[str] = None, limit: int = 50
+    ) -> List[Dict[str, Any]]:
+        """Tìm danh sách tài khoản đang hoạt động để mời tham gia cuộc họp."""
+        filter_q: Dict[str, Any] = {"status": {"$ne": "BLOCKED"}}
+        if query_text and query_text.strip():
+            q = query_text.strip()
+            filter_q["$or"] = [
+                {"full_name": {"$regex": q, "$options": "i"}},
+                {"email": {"$regex": q, "$options": "i"}},
+            ]
+        cursor = self.users_col.find(filter_q).sort("full_name", 1).limit(limit)
+        items: List[Dict[str, Any]] = []
+        async for doc in cursor:
+            doc["id"] = str(doc["_id"])
+            items.append(doc)
+        return items
+
+    async def get_users_by_ids(self, user_ids: List[str]) -> List[Dict[str, Any]]:
+        """Lấy danh sách người dùng theo mảng ID."""
+        if not user_ids:
+            return []
+        oids = [ObjectId(uid) for uid in user_ids if ObjectId.is_valid(uid)]
+        or_clauses: List[Dict[str, Any]] = []
+        if oids:
+            or_clauses.append({"_id": {"$in": oids}})
+        raw_ids = [uid for uid in user_ids if not ObjectId.is_valid(uid)]
+        if raw_ids:
+            or_clauses.append({"_id": {"$in": raw_ids}})
+        if not or_clauses:
+            return []
+        cursor = self.users_col.find({"$or": or_clauses, "status": {"$ne": "BLOCKED"}})
+        items: List[Dict[str, Any]] = []
+        async for doc in cursor:
+            doc["id"] = str(doc["_id"])
+            items.append(doc)
+        return items
+
     async def count_users(self) -> int:
         return await self.users_col.count_documents({})
 
@@ -65,7 +118,7 @@ class AuthMongoRepository:
         return res.modified_count > 0
 
     async def init_default_accounts(self) -> None:
-        """Tự động khởi tạo 2 tài khoản mẫu Admin và Creator nếu chưa có."""
+        """Tự động khởi tạo tài khoản mẫu Admin, Creator và Social Manager nếu chưa có."""
         admin = await self.get_by_email("admin@videoai.com")
         if not admin:
             await self.create_user({
@@ -85,4 +138,31 @@ class AuthMongoRepository:
                 "role": "CREATOR",
                 "status": "ACTIVE",
             })
+
+        social_mgr = await self.get_by_email("videotest@gmail.com")
+        if not social_mgr:
+            legacy_test = await self.get_by_email("test")
+            if legacy_test and legacy_test.get("role") == "SOCIAL_MANAGER":
+                await self.users_col.update_one(
+                    {"_id": legacy_test["_id"]},
+                    {
+                        "$set": {
+                            "email": "videotest@gmail.com",
+                            "username": "test",
+                            "password_hash": hash_password("Matkhauvideo"),
+                            "full_name": "Social Channel Manager (FB & TikTok)",
+                            "status": "ACTIVE",
+                            "updated_at": datetime.datetime.now(datetime.timezone.utc),
+                        }
+                    },
+                )
+            else:
+                await self.create_user({
+                    "email": "videotest@gmail.com",
+                    "username": "test",
+                    "password_hash": hash_password("Matkhauvideo"),
+                    "full_name": "Social Channel Manager (FB & TikTok)",
+                    "role": "SOCIAL_MANAGER",
+                    "status": "ACTIVE",
+                })
 

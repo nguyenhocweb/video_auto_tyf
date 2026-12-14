@@ -62,6 +62,7 @@ class PublishReelResponse(BaseModel):
     caption: str
     reel_url: str
     post_type: Optional[str] = "reel"
+    switched_to_long: bool = False
     message: str = "Xuất bản Facebook thành công!"
 
 

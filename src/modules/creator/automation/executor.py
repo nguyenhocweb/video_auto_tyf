@@ -8,6 +8,10 @@ from typing import Dict, Any, List, Optional
 from src.core.config import settings
 from src.core.engines.douyin.extractor import DouyinExtractor
 from src.core.engines.douyin.channel_crawler import DouyinChannelCrawler
+from src.core.utils.video_duration_router import (
+    resolve_youtube_video_type,
+    strip_shorts_hashtags,
+)
 from src.modules.creator.facebook.service import FacebookService
 from src.modules.creator.facebook.schemas import PublishReelRequest
 from src.modules.creator.youtube.service import YouTubeService
@@ -63,7 +67,10 @@ class AutomationExecutor:
                 results.append({
                     "page_id": page_id, "page_name": page_name,
                     "success": res.success, "video_id": res.video_id,
-                    "reel_url": res.reel_url, "error": None if res.success else res.message,
+                    "reel_url": res.reel_url,
+                    "post_type": res.post_type or p_type,
+                    "switched_to_long": bool(getattr(res, "switched_to_long", False)),
+                    "error": None if res.success else res.message,
                 })
             except Exception as fb_err:
                 logger.error(f"Lỗi đăng lên Fanpage {page_name}: {fb_err}")
@@ -86,12 +93,7 @@ class AutomationExecutor:
         """Tự động xuất bản video lên danh sách Kênh YouTube (Shorts hoặc Video dài 16:9)."""
         results: List[Dict[str, Any]] = []
         yt_service = YouTubeService()
-        is_shorts = (video_type == "shorts")
-        clean_title = title.strip()
-        if is_shorts and "#shorts" not in clean_title.lower():
-            clean_title = (clean_title[:90] + " #shorts").strip() if len(clean_title) > 90 else f"{clean_title} #shorts"
-        else:
-            clean_title = clean_title[:100].strip()
+        base_title = title.strip()
 
         # Nếu không chỉ định kênh, mặc định đăng lên kênh đầu tiên của user
         channel_list = channels if channels else [{"channel_id": None, "channel_title": "Kênh YouTube"}]
@@ -99,7 +101,24 @@ class AutomationExecutor:
         for ch in channel_list:
             ch_id = ch.get("channel_id")
             ch_title = ch.get("channel_title") or f"Kênh {ch_id or ''}"
-            ch_vtype = ch.get("video_type") or video_type
+            raw_vtype = ch.get("video_type") or video_type
+            ch_vtype, dur_sec, switched = resolve_youtube_video_type(video_path, raw_vtype)
+            ch_is_shorts = (ch_vtype == "shorts")
+
+            ch_clean_title = base_title
+            ch_desc = description
+            if switched:
+                logger.info(
+                    f"Video dài {dur_sec:.1f}s > 60s cho kênh '{ch_title}' -> Tự động chuyển sang Video Thường (16:9)."
+                )
+                ch_clean_title = strip_shorts_hashtags(ch_clean_title) or "Video"
+                ch_desc = strip_shorts_hashtags(ch_desc)
+
+            if ch_is_shorts and "#shorts" not in ch_clean_title.lower():
+                ch_clean_title = (ch_clean_title[:90] + " #shorts").strip() if len(ch_clean_title) > 90 else f"{ch_clean_title} #shorts"
+            else:
+                ch_clean_title = ch_clean_title[:100].strip()
+
             try:
                 logger.info(f"Đang đăng video ({ch_vtype}) lên YouTube kênh '{ch_title}' ({ch_id})...")
                 res = await yt_service.publish_shorts(
@@ -107,16 +126,19 @@ class AutomationExecutor:
                     req=PublishShortsRequest(
                         channel_id=ch_id,
                         video_path=video_path,
-                        title=clean_title,
-                        description=description,
+                        title=ch_clean_title,
+                        description=ch_desc,
                         privacy_status="public",
                         video_type=ch_vtype,
                     ),
                 )
+                actual_vtype = res.video_type or ch_vtype
                 results.append({
                     "channel_id": ch_id, "channel_title": ch_title, "success": res.success,
                     "video_id": res.video_id, "shorts_url": res.shorts_url, "watch_url": res.watch_url,
-                    "video_type": ch_vtype, "error": res.error,
+                    "video_type": actual_vtype,
+                    "switched_to_long": switched or bool(res.switched_to_long),
+                    "error": res.error,
                 })
             except Exception as yt_err:
                 logger.error(f"Lỗi xuất bản YouTube kênh '{ch_title}': {yt_err}")
@@ -208,10 +230,11 @@ class AutomationExecutor:
         await asyncio.to_thread(ExecutorHelpers.download_stream_to_file, clean_stream_url, local_mp4_path)
 
         processing_mode = campaign.get("processing_mode", "download_only")
+        is_paper_enabled = bool((campaign.get("paper_template") or {}).get("enabled"))
         ready_video_path = local_mp4_path
         temp_files_to_clean = {local_mp4_path}
 
-        # Nếu chọn Vietsub/Dubbing -> Chạy pipeline AI trước; nếu bật Dual Source + download_only -> ghép 1-pass duy nhất!
+        # Nếu chọn Vietsub/Dubbing -> Chạy AI; nếu download_only + khung giấy -> render 1-pass duy nhất!
         try:
             if processing_mode in ["vietsub", "dubbing", "both"]:
                 ready_video_path = await ExecutorHelpers.render_dubbed_video_for_automation(
@@ -219,9 +242,14 @@ class AutomationExecutor:
                 )
                 temp_files_to_clean.add(ready_video_path)
             elif processing_mode == "download_only" and not is_dual_source:
-                ready_video_path = await ReupTransformer.transform_for_automation(
-                    local_video_path=local_mp4_path, campaign=campaign, item_id=item_id
-                )
+                if is_paper_enabled:
+                    ready_video_path = await ReupTransformer.apply_paper_template_for_automation(
+                        local_video_path=local_mp4_path, campaign=campaign, item_id=item_id, mix_bgm=True
+                    )
+                else:
+                    ready_video_path = await ReupTransformer.transform_for_automation(
+                        local_video_path=local_mp4_path, campaign=campaign, item_id=item_id
+                    )
                 temp_files_to_clean.add(ready_video_path)
 
             if is_dual_source:
@@ -229,6 +257,12 @@ class AutomationExecutor:
                 if not stitched_path:
                     raise RuntimeError(f"Kho Hook chiến dịch '{campaign.get('name')}' chưa có clip khả dụng, đã tạm hoãn tránh đăng video gốc!")
                 ready_video_path = stitched_path
+                temp_files_to_clean.add(ready_video_path)
+
+            if is_paper_enabled and (processing_mode != "download_only" or is_dual_source):
+                ready_video_path = await ReupTransformer.apply_paper_template_for_automation(
+                    local_video_path=ready_video_path, campaign=campaign, item_id=item_id, mix_bgm=False
+                )
                 temp_files_to_clean.add(ready_video_path)
 
             published_pages = await cls._publish_to_facebook(

@@ -1,47 +1,13 @@
 from typing import List, Optional, Dict, Any
 from pydantic import BaseModel, Field
-
-
-class SourceChannelConfig(BaseModel):
-    channel_url: str = Field(..., description="Link trang cá nhân kênh Douyin")
-    name: str = Field(..., description="Tên kênh hiển thị")
-    original_name: Optional[str] = Field(None, description="Tên gốc tiếng Trung của kênh")
-    avatar_url: Optional[str] = Field(None, description="Avatar kênh")
-
-
-class TargetPageConfig(BaseModel):
-    page_id: str = Field(..., description="ID Fanpage Facebook")
-    page_name: str = Field(..., description="Tên Fanpage Facebook")
-    access_token: Optional[str] = Field(None, description="Page Access Token (nếu có)")
-
-
-class TargetYouTubeChannelConfig(BaseModel):
-    channel_id: str = Field(..., description="ID Kênh YouTube")
-    channel_title: str = Field(..., description="Tên Kênh YouTube")
-    avatar_url: Optional[str] = Field(None, description="Avatar kênh")
-
-
-class DualSourceConfig(BaseModel):
-    enabled: bool = Field(default=False, description="Bật chế độ ghép 2 nguồn (Hook + Body)")
-    hook_channel_url: Optional[str] = Field(None, description="Link kênh nguồn 1 (Kênh Hook)")
-    hook_channel_name: Optional[str] = Field(None, description="Tên kênh nguồn 1")
-    hook_channels: Optional[List[SourceChannelConfig]] = Field(
-        default=[], description="Danh sách các kênh nguồn Hook (Đoạn đầu)"
-    )
-    hook_duration_sec: float = Field(default=3.5, ge=1.0, le=30.0, description="Số giây lấy từ đầu video nguồn 1")
-    body_skip_start_sec: float = Field(default=3.0, ge=0.0, le=60.0, description="Số giây bỏ qua ở đầu video nguồn 2")
-    audio_mode: str = Field(default="sequential", description="Chế độ âm thanh: sequential | body_audio | hook_audio | bgm_override")
-    aspect_ratio: str = Field(default="9:16", description="Tỷ lệ khung hình: '9:16' (Dọc) hoặc '16:9' (Ngang)")
-    transition_duration_sec: float = Field(default=1.2, ge=0.4, le=5.0, description="Thời lượng chuyển cảnh xfade (giây) - mặc định 1.2s chuyển cảnh chậm, mượt mà")
-    fallback_policy: str = Field(default="reuse_oldest", description="Chính sách khi hết Hook mới: reuse_oldest | wait | bypass")
-
-
-class PlatformTitleConfig(BaseModel):
-    """Cấu hình tiêu đề & hashtags riêng biệt cho từng nền tảng (Facebook / YouTube)."""
-    title_mode: str = Field(default="auto_number", description="'auto_number' (Đánh số thứ tự) hoặc 'original_title' (Dịch theo đề tài)")
-    custom_title_prefix: Optional[str] = Field(default="Bài đăng", description="Tiền tố khi đánh số bài đăng")
-    hashtags: Optional[str] = Field(default="", description="Hashtags bổ sung riêng cho nền tảng này")
-    auto_add_title_tag: bool = Field(default=True, description="Tự động tạo hashtag từ tên video đã dịch")
+from src.modules.creator.automation.sub_schemas import (
+    SourceChannelConfig,
+    TargetPageConfig,
+    TargetYouTubeChannelConfig,
+    DualSourceConfig,
+    PlatformTitleConfig,
+    PaperTemplateConfig,
+)
 
 
 class AutomationCampaignCreateRequest(BaseModel):
@@ -134,6 +100,9 @@ class AutomationCampaignCreateRequest(BaseModel):
     dual_source: Optional[DualSourceConfig] = Field(
         default=None, description="Cấu hình chế độ ghép nối 2 nguồn (Hook + Body)"
     )
+    paper_template: Optional[PaperTemplateConfig] = Field(
+        default=None, description="Cấu hình ghép khung nền giấy meme ('plain' hoặc 'grid')"
+    )
     is_active: bool = Field(default=True, description="Kích hoạt tự động hóa ngay sau khi tạo")
 
 
@@ -164,6 +133,7 @@ class AutomationCampaignUpdateRequest(BaseModel):
     keep_original_audio: Optional[bool] = None
     bgm_volume: Optional[float] = None
     dual_source: Optional[DualSourceConfig] = None
+    paper_template: Optional[PaperTemplateConfig] = None
     publish_to_youtube: Optional[bool] = None
     youtube_video_type: Optional[str] = None
     fb_post_type: Optional[str] = None
@@ -176,6 +146,8 @@ class PublishedPageResult(BaseModel):
     success: bool
     video_id: Optional[str] = None
     reel_url: Optional[str] = None
+    post_type: Optional[str] = None
+    switched_to_long: bool = False
     error: Optional[str] = None
 
 
@@ -187,6 +159,7 @@ class PublishedYouTubeResult(BaseModel):
     shorts_url: Optional[str] = None
     watch_url: Optional[str] = None
     video_type: Optional[str] = "shorts"
+    switched_to_long: bool = False
     error: Optional[str] = None
 
 
@@ -200,26 +173,27 @@ class AutomationCampaignResponse(BaseModel):
     publish_to_youtube: bool = False
     youtube_video_type: Optional[str] = "shorts"
     fb_post_type: Optional[str] = "reel"
-    caption_template: str
-    hashtags: Optional[str]
-    auto_add_title_tag: bool
-    crawl_interval_minutes: int
-    only_today: bool
+    caption_template: str = "{title}"
+    hashtags: Optional[str] = ""
+    auto_add_title_tag: bool = True
+    crawl_interval_minutes: int = 30
+    only_today: bool = True
     max_video_age_hours: Optional[int] = 24
-    only_new_unprocessed: bool
-    max_videos_per_crawl: int
-    processing_mode: str
+    only_new_unprocessed: bool = True
+    max_videos_per_crawl: int = 1
+    processing_mode: str = "both"
     voice_source: Optional[str] = "preset"
     voice_preset: Optional[str] = None
     voice_profile_id: Optional[str] = None
     voice_name: Optional[str] = None
-    remove_subtitles: bool
+    remove_subtitles: bool = True
     selected_bgm_ids: Optional[List[str]] = []
     keep_original_audio: Optional[bool] = False
     bgm_volume: Optional[float] = 0.95
     dual_source: Optional[DualSourceConfig] = None
-    is_active: bool
-    status: str
+    paper_template: Optional[PaperTemplateConfig] = None
+    is_active: bool = True
+    status: str = "idle"
     last_run_at: Optional[str] = None
     next_run_at: Optional[str] = None
     total_posted: int = 0
@@ -228,8 +202,8 @@ class AutomationCampaignResponse(BaseModel):
     fb_title_config: Optional[PlatformTitleConfig] = None
     yt_title_config: Optional[PlatformTitleConfig] = None
     last_error: Optional[str] = None
-    created_at: str
-    updated_at: str
+    created_at: str = ""
+    updated_at: str = ""
 
 
 class AutomationCampaignListResponse(BaseModel):

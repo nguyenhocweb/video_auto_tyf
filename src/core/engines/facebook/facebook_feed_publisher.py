@@ -52,7 +52,7 @@ class FacebookFeedPublisher:
         )
 
         url = f"https://graph-video.facebook.com/{cls.GRAPH_API_VERSION}/{pid}/videos"
-        async with httpx.AsyncClient(timeout=180.0) as client:
+        async with httpx.AsyncClient(timeout=600.0) as client:
             with open(path_obj, "rb") as f:
                 files = {"source": (path_obj.name, f, "video/mp4")}
                 data = {

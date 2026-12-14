@@ -1,5 +1,5 @@
 import datetime
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, List
 from fastapi import HTTPException, status
 from src.modules.shared.auth.repository import AuthMongoRepository
 from src.modules.shared.auth.security import (
@@ -189,3 +189,31 @@ class AuthService:
             status=user.get("status", "ACTIVE"),
             created_at=created_str,
         )
+
+    async def list_directory_users(
+        self, search: Optional[str] = None, limit: int = 50
+    ) -> List[Dict[str, Any]]:
+        """Lấy danh bạ tài khoản đang hoạt động (chỉ trả thông tin an toàn cho tính năng mời họp)."""
+        users = await self.repo.search_active_users(query_text=search, limit=limit)
+        return [
+            {
+                "id": u["id"],
+                "email": u.get("email", ""),
+                "full_name": u.get("full_name") or u.get("email", "Thành viên"),
+                "role": u.get("role", "CREATOR"),
+            }
+            for u in users
+        ]
+
+    async def get_directory_users_by_ids(self, user_ids: List[str]) -> List[Dict[str, Any]]:
+        """Lấy thông tin an toàn cho danh sách user_id."""
+        users = await self.repo.get_users_by_ids(user_ids)
+        return [
+            {
+                "id": u["id"],
+                "email": u.get("email", ""),
+                "full_name": u.get("full_name") or u.get("email", "Thành viên"),
+                "role": u.get("role", "CREATOR"),
+            }
+            for u in users
+        ]

@@ -1,0 +1,86 @@
+{
+  "template_id": "nobody_is_perfect_paper",
+  "variants": {
+    "1x1": {
+      "file": "template_1x1.png",
+      "canvas": {
+        "width": 1080,
+        "height": 1080
+      },
+      "video_slot": {
+        "x": 408,
+        "y": 176,
+        "w": 642,
+        "h": 874
+      },
+      "ffmpeg_overlay_example": "ffmpeg -y -loop 1 -framerate 30 -i template_1x1.png -i daily_video.mp4 -filter_complex \"[0:v]format=yuv420p[bg];[1:v]scale=642:874:force_original_aspect_ratio=increase,crop=642:874,setsar=1,fps=30,format=yuv420p[vid];[bg][vid]overlay=x=408:y=176:shortest=1[vout]\" -map \"[vout]\" -map 1:a? -c:v libx264 -preset veryfast -crf 21 -c:a aac -b:a 192k -colorspace bt709 -color_trc bt709 -color_primaries bt709 -pix_fmt yuv420p -movflags +faststart out_1x1.mp4",
+      "cloudinary_url": "https://res.cloudinary.com/dwbzexuqd/image/upload/v1797067147/video_ai/templates/nobody_is_perfect_paper/template_1x1.png",
+      "cloudinary_public_id": "video_ai/templates/nobody_is_perfect_paper/template_1x1"
+    },
+    "9x16": {
+      "file": "template_9x16.png",
+      "canvas": {
+        "width": 1080,
+        "height": 1920
+      },
+      "video_slot": {
+        "x": 408,
+        "y": 430,
+        "w": 642,
+        "h": 1140
+      },
+      "ffmpeg_overlay_example": "ffmpeg -y -loop 1 -framerate 30 -i template_9x16.png -i daily_video.mp4 -filter_complex \"[0:v]format=yuv420p[bg];[1:v]scale=642:1140:force_original_aspect_ratio=increase,crop=642:1140,setsar=1,fps=30,format=yuv420p[vid];[bg][vid]overlay=x=408:y=430:shortest=1[vout]\" -map \"[vout]\" -map 1:a? -c:v libx264 -preset veryfast -crf 21 -c:a aac -b:a 192k -colorspace bt709 -color_trc bt709 -color_primaries bt709 -pix_fmt yuv420p -movflags +faststart out_9x16.mp4",
+      "cloudinary_url": "https://res.cloudinary.com/dwbzexuqd/image/upload/v1797067149/video_ai/templates/nobody_is_perfect_paper/template_9x16.png",
+      "cloudinary_public_id": "video_ai/templates/nobody_is_perfect_paper/template_9x16"
+    },
+    "grid_1x1": {
+      "file": "template_grid_1x1.png",
+      "canvas": {
+        "width": 1080,
+        "height": 1080
+      },
+      "video_slot": {
+        "x": 408,
+        "y": 176,
+        "w": 642,
+        "h": 874
+      },
+      "ffmpeg_overlay_example": "ffmpeg -y -loop 1 -framerate 30 -i template_grid_1x1.png -i daily_video.mp4 -filter_complex \"[0:v]format=yuv420p[bg];[1:v]scale=642:874:force_original_aspect_ratio=increase,crop=642:874,setsar=1,fps=30,format=yuv420p[vid];[bg][vid]overlay=x=408:y=176:shortest=1[vout]\" -map \"[vout]\" -map 1:a? -c:v libx264 -preset veryfast -crf 21 -c:a aac -b:a 192k -colorspace bt709 -color_trc bt709 -color_primaries bt709 -pix_fmt yuv420p -movflags +faststart out_grid_1x1.mp4",
+      "cloudinary_url": "https://res.cloudinary.com/dwbzexuqd/image/upload/v1797067150/video_ai/templates/nobody_is_perfect_paper/template_grid_1x1.png",
+      "cloudinary_public_id": "video_ai/templates/nobody_is_perfect_paper/template_grid_1x1"
+    },
+    "grid_9x16": {
+      "file": "template_grid_9x16.png",
+      "canvas": {
+        "width": 1080,
+        "height": 1920
+      },
+      "video_slot": {
+        "x": 408,
+        "y": 430,
+        "w": 642,
+        "h": 1140
+      },
+      "ffmpeg_overlay_example": "ffmpeg -y -loop 1 -framerate 30 -i template_grid_9x16.png -i daily_video.mp4 -filter_complex \"[0:v]format=yuv420p[bg];[1:v]scale=642:1140:force_original_aspect_ratio=increase,crop=642:1140,setsar=1,fps=30,format=yuv420p[vid];[bg][vid]overlay=x=408:y=430:shortest=1[vout]\" -map \"[vout]\" -map 1:a? -c:v libx264 -preset veryfast -crf 21 -c:a aac -b:a 192k -colorspace bt709 -color_trc bt709 -color_primaries bt709 -pix_fmt yuv420p -movflags +faststart out_grid_9x16.mp4",
+      "cloudinary_url": "https://res.cloudinary.com/dwbzexuqd/image/upload/v1797067151/video_ai/templates/nobody_is_perfect_paper/template_grid_9x16.png",
+      "cloudinary_public_id": "video_ai/templates/nobody_is_perfect_paper/template_grid_9x16"
+    }
+  },
+  "source_assets": {
+    "paper_texture": {
+      "file": "paper_texture.jpg",
+      "cloudinary_url": "https://res.cloudinary.com/dwbzexuqd/image/upload/v1797067152/video_ai/templates/nobody_is_perfect_paper/paper_texture.jpg",
+      "cloudinary_public_id": "video_ai/templates/nobody_is_perfect_paper/paper_texture"
+    },
+    "paper_grid_texture": {
+      "file": "paper_grid_texture.jpg",
+      "cloudinary_url": "https://res.cloudinary.com/dwbzexuqd/image/upload/v1797067153/video_ai/templates/nobody_is_perfect_paper/paper_grid_texture.jpg",
+      "cloudinary_public_id": "video_ai/templates/nobody_is_perfect_paper/paper_grid_texture"
+    },
+    "will_smith_cutout": {
+      "file": "will_smith_cutout.png",
+      "cloudinary_url": "https://res.cloudinary.com/dwbzexuqd/image/upload/v1797067154/video_ai/templates/nobody_is_perfect_paper/will_smith_cutout.png",
+      "cloudinary_public_id": "video_ai/templates/nobody_is_perfect_paper/will_smith_cutout"
+    }
+  }
+}

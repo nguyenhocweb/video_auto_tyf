@@ -95,18 +95,22 @@ class AutomationNotifier:
             destinations = []
             for p in pub_pages:
                 if p.get("success"):
+                    mode_note = " (Video Dài Feed)" if p.get("switched_to_long") or p.get("post_type") == "feed" else ""
                     destinations.append({
                         "platform": "facebook",
-                        "target_name": p.get("page_name", "Fanpage"),
+                        "target_name": f"{p.get('page_name', 'Fanpage')}{mode_note}",
                         "post_url": p.get("reel_url"),
                         "status": "success",
                     })
             for y in pub_yt:
                 if y.get("success"):
+                    is_long_yt = y.get("video_type") == "video"
+                    post_link = (y.get("watch_url") or y.get("shorts_url")) if is_long_yt else (y.get("shorts_url") or y.get("watch_url"))
+                    mode_note = " (Video Thường)" if y.get("switched_to_long") or is_long_yt else ""
                     destinations.append({
                         "platform": "youtube",
-                        "target_name": y.get("channel_title", "Kênh YouTube"),
-                        "post_url": y.get("shorts_url"),
+                        "target_name": f"{y.get('channel_title', 'Kênh YouTube')}{mode_note}",
+                        "post_url": post_link,
                         "status": "success",
                     })
 

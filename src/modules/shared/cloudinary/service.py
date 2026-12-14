@@ -212,6 +212,41 @@ class FastCloudinaryService:
             return None
 
     @classmethod
+    async def upload_image_file(
+        cls,
+        file_path: str,
+        public_id: str,
+        folder: str = "video_ai/templates",
+    ) -> Optional[Dict[str, Any]]:
+        """Upload ảnh (PNG/JPG) trực tiếp lên Cloudinary CDN."""
+        cls._ensure_configured()
+        if not cls._is_active:
+            return None
+
+        def _sync_upload():
+            return cloudinary.uploader.upload(
+                file_path,
+                resource_type="image",
+                folder=folder,
+                public_id=public_id,
+                overwrite=True,
+            )
+
+        try:
+            res = await asyncio.to_thread(_sync_upload)
+            return {
+                "public_id": res.get("public_id"),
+                "secure_url": res.get("secure_url"),
+                "format": res.get("format"),
+                "width": res.get("width"),
+                "height": res.get("height"),
+                "bytes": res.get("bytes", 0),
+            }
+        except Exception as exc:
+            logger.warning(f"FastCloudinaryService upload_image_file error: {exc}")
+            return None
+
+    @classmethod
     async def delete_asset(cls, public_id: str, resource_type: str = "video") -> bool:
         """Xóa tài nguyên trên Cloudinary khi người dùng xóa hồ sơ/âm thanh."""
         cls._ensure_configured()
